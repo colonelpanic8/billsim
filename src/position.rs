@@ -14,12 +14,12 @@
 //! (potted in the requested pocket, no scratch, cue ball inside the
 //! polygon, and the shot's only ball-ball contact being the single
 //! cue -> target hit — position play must rely on the cushions, never on
-//! secondary contact) are ranked by their *speed window*: human execution
-//! error is dominated by speed error, and a speed error moves the landing
-//! point along the cue ball's final path, so each success is ranked by how
-//! many contiguous speed steps (same spin) also succeed. Ties break on
-//! *dwell* — the in-polygon length of the cue ball's final straight
-//! approach — then on depth inside the polygon.
+//! secondary contact) are ranked primarily by their *speed window*: human
+//! execution error is dominated by speed error, and a speed error moves the
+//! landing point along the cue ball's final path. The score also rewards a
+//! smaller *dwell* term — the in-polygon length of the cue ball's terminal
+//! approach, presented to players as the landing runway — plus depth inside
+//! the polygon, while penalizing execution difficulty.
 
 use std::collections::BTreeSet;
 
@@ -56,9 +56,11 @@ pub struct PositionSearchConfig {
 /// clean, no scratch, inside the polygon) are filters, not weights.
 ///
 /// Rationale: human execution error is dominated by speed, so the speed
-/// window (contiguous speed steps that also succeed) and terminal dwell
-/// (in-area length of the arrival path — how long the stop position stays
-/// viable) are the primary benefits. Everything that makes a shot harder
+/// window (contiguous speed steps that also succeed) is the primary benefit.
+/// Terminal dwell — the in-area length of the arrival path, presented to
+/// players as the landing runway — fills only the robustness not already
+/// demonstrated by the speed window, so the two speed-forgiveness signals do
+/// not stack at full strength. Everything that makes a shot harder
 /// to execute — hitting harder, longer cue travel, spin (side spin
 /// costing most, then draw, then follow), and every cushion the cue
 /// takes (mildly — cushion routes are normal position play) — counts
@@ -69,7 +71,6 @@ pub struct ScoringWeights {
     pub speed_window: f64,
     pub dwell: f64,
     pub depth: f64,
-    pub next_shot: f64,
     pub speed: f64,
     pub travel: f64,
     pub side_spin: f64,
@@ -84,7 +85,6 @@ impl Default for ScoringWeights {
             speed_window: 3.0,
             dwell: 3.0,
             depth: 0.4,
-            next_shot: 1.5,
             speed: 0.8,
             travel: 0.7,
             side_spin: 0.7,
@@ -193,7 +193,6 @@ pub struct ScoreBreakdown {
     pub speed_window: f64,
     pub dwell: f64,
     pub depth: f64,
-    pub next_shot: f64,
     pub speed: f64,
     pub travel: f64,
     pub side_spin: f64,
@@ -208,7 +207,6 @@ impl ScoreBreakdown {
             speed_window: 0.0,
             dwell: 0.0,
             depth: 0.0,
-            next_shot: 0.0,
             speed: 0.0,
             travel: 0.0,
             side_spin: 0.0,
@@ -344,10 +342,6 @@ struct Cell {
     dwell: f64,
     travel: f64,
     cushions: u32,
-    /// Quality (0..1) of the best remaining pot from the landing spot —
-    /// geometry of the post-shot layout, which is exactly known because
-    /// contact-clean shots move nothing but the target.
-    next_shot_quality: f64,
     /// The cue ball's route: rail contacts in order (consecutive
     /// duplicates collapsed), in player terms — the six rails of the
     /// table, not pooltool's 30 cushion segments.
@@ -784,7 +778,6 @@ fn missed_cell(
         dwell: 0.0,
         travel: 0.0,
         cushions: 0,
-        next_shot_quality: 0.0,
         route: Vec::new(),
         secondary_contact: false,
     }
@@ -817,12 +810,6 @@ fn forward_simulate(
     let potted = potted_in_pocket(&projection, target_ball_id, pocket_id);
     let scratched = ball_pocketed(&projection, scenario.cue_ball_id);
     let clean = sole_contact_is_cue_target(&projection, scenario.cue_ball_id, target_ball_id);
-    // Only cells that can rank need the next-shot geometry.
-    let next_shot_quality = if in_target_area && potted && !scratched && clean {
-        best_next_shot_quality(scenario, target_ball_id, cue_final)
-    } else {
-        0.0
-    };
     let path = cue_path(&projection, scenario, cue_final);
     let travel = path
         .windows(2)
@@ -859,7 +846,6 @@ fn forward_simulate(
         dwell: terminal_dwell(&path, polygon),
         travel,
         cushions,
-        next_shot_quality,
         route,
         secondary_contact: !clean,
     })
@@ -923,52 +909,6 @@ fn route_signature(cell: &Cell) -> String {
 
 fn rail_route_signature(cell: &Cell) -> String {
     cell.route.join(">")
-}
-
-/// A pot precision window (degrees) at least this wide counts as a fully
-/// comfortable next shot.
-const NEXT_SHOT_FULL_PRECISION: f64 = 6.0;
-
-/// Quality (0..1) of the best remaining pot from `cue_final` after the
-/// target drops. Contact-clean shots move nothing but the target, so the
-/// post-shot layout is exact: the original balls minus the target, with
-/// the cue at its landing spot. Pure geometry — no simulations.
-fn best_next_shot_quality(
-    scenario: &SimulationScenario,
-    potted_target_id: BallId,
-    cue_final: Vec2,
-) -> f64 {
-    let mut after = scenario.clone();
-    after.balls.retain(|ball| ball.id != potted_target_id);
-    if let Some(cue) = after
-        .balls
-        .iter_mut()
-        .find(|ball| ball.id == after.cue_ball_id)
-    {
-        cue.position = cue_final;
-    }
-    let mut best = 0.0_f64;
-    for ball in &after.balls {
-        if ball.id == after.cue_ball_id {
-            continue;
-        }
-        for pocket in [
-            PocketId::LeftBottom,
-            PocketId::LeftCenter,
-            PocketId::LeftTop,
-            PocketId::RightBottom,
-            PocketId::RightCenter,
-            PocketId::RightTop,
-        ] {
-            if let Ok(feasibility) = geometric_pot_feasibility(&after, ball.id, pocket)
-                && feasibility.feasible
-            {
-                best =
-                    best.max((feasibility.required_precision / NEXT_SHOT_FULL_PRECISION).min(1.0));
-            }
-        }
-    }
-    best
 }
 
 /// Polygon area via the shoelace formula (absolute value).
@@ -1160,7 +1100,8 @@ impl ScoringContext {
     /// window, terminal dwell, depth in the area) minus penalties (strike
     /// speed, cue travel, spin — side spin weighted heavier than
     /// follow/draw — and cushions). Saturations: dwell at half a table
-    /// length, depth at 0.3 m, travel at two table lengths, cushions at 3.
+    /// length, depth at half the target area's scale, travel at two table
+    /// lengths, and cushions at 3.
     fn score(&self, cell: &Cell, window: u32) -> f64 {
         self.breakdown(cell, window).total
     }
@@ -1176,6 +1117,10 @@ impl ScoringContext {
         let speed_window_span = (f64::from(window) - 1.0).max(0.0) * self.speed_step;
         let window_n = (speed_window_span / 0.6).min(1.0);
         let dwell_n = (cell.dwell / (0.5 * self.table_length)).min(1.0);
+        // Landing runway is a geometric proxy for the same speed forgiveness
+        // measured directly by the simulated speed window. Reward only the
+        // portion not already demonstrated by that window instead of adding
+        // two full-strength versions of the same benefit.
         let depth_n = if cell.in_target_area {
             (cell.boundary_distance / self.depth_scale).min(1.0)
         } else {
@@ -1193,11 +1138,14 @@ impl ScoringContext {
         };
         let cushion_n = (f64::from(cell.cushions) / 3.0).min(1.0);
         let weights = &self.weights;
+        let speed_window_score = weights.speed_window * window_n;
+        let speed_forgiveness_budget = weights.speed_window.max(weights.dwell).max(0.0);
+        let dwell_score =
+            (weights.dwell * dwell_n).min((speed_forgiveness_budget - speed_window_score).max(0.0));
         let mut breakdown = ScoreBreakdown {
-            speed_window: weights.speed_window * window_n,
-            dwell: weights.dwell * dwell_n,
+            speed_window: speed_window_score,
+            dwell: dwell_score,
             depth: weights.depth * depth_n,
-            next_shot: weights.next_shot * cell.next_shot_quality.clamp(0.0, 1.0),
             speed: -weights.speed * speed_n,
             travel: -weights.travel * travel_n,
             side_spin: -weights.side_spin * side_spin_n,
@@ -1208,7 +1156,6 @@ impl ScoringContext {
         breakdown.total = breakdown.speed_window
             + breakdown.dwell
             + breakdown.depth
-            + breakdown.next_shot
             + breakdown.speed
             + breakdown.travel
             + breakdown.side_spin
@@ -1314,7 +1261,6 @@ mod tests {
             dwell: 0.0,
             travel: 0.0,
             cushions: 0,
-            next_shot_quality: 0.0,
             route: Vec::new(),
             secondary_contact: false,
         }
@@ -1542,12 +1488,7 @@ mod tests {
         let breakdown = context.breakdown(&cell, 3);
         assert!((breakdown.total - context.score(&cell, 3)).abs() < 1e-12);
         // Benefits non-negative, penalties non-positive.
-        for benefit in [
-            breakdown.speed_window,
-            breakdown.dwell,
-            breakdown.depth,
-            breakdown.next_shot,
-        ] {
+        for benefit in [breakdown.speed_window, breakdown.dwell, breakdown.depth] {
             assert!(benefit >= 0.0);
         }
         for penalty in [
@@ -1564,15 +1505,6 @@ mod tests {
     }
 
     #[test]
-    fn score_rewards_open_next_shot() {
-        let context = scoring_context();
-        let base = cell(true);
-        let mut open_next = base.clone();
-        open_next.next_shot_quality = 1.0;
-        assert!(context.score(&open_next, 2) > context.score(&base, 2));
-    }
-
-    #[test]
     fn polygon_area_shoelace() {
         assert!((polygon_area(&square()) - 100.0).abs() < 1e-9);
     }
@@ -1584,6 +1516,19 @@ mod tests {
         let mut dwelling = base.clone();
         dwelling.dwell = 0.6;
         assert!(context.score(&dwelling, 2) > context.score(&base, 2));
+    }
+
+    #[test]
+    fn speed_tolerance_and_landing_runway_do_not_double_count() {
+        let context = scoring_context();
+        let mut full_runway = cell(true);
+        full_runway.dwell = context.table_length;
+        let no_window = context.breakdown(&full_runway, 1);
+        let full_window = context.breakdown(&full_runway, 3);
+        let budget = ScoringWeights::default().speed_window;
+        assert!((no_window.speed_window + no_window.dwell - budget).abs() < 1e-12);
+        assert!((full_window.speed_window - budget).abs() < 1e-12);
+        assert!(full_window.dwell.abs() < 1e-12);
     }
 
     #[test]
