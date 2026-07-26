@@ -51,12 +51,15 @@ verification flags, and occluding ball IDs.
 `suggest_position_shot_json` returns achievability, counts, and
 best/alternate candidates. Each candidate carries the solved strike, the
 cue resting position, `robustness` (contiguous speed steps at the same
-spin that also succeed), `dwell` (in-area length of the terminal
-approach), `cue_travel_distance`, `cue_cushion_count`, `cue_route` (ordered
+spin that also succeed), `dwell` (the in-area length of the terminal
+approach, presented to players as the landing runway),
+`cue_travel_distance`, `cue_cushion_count`, `cue_route` (ordered
 player-facing rail labels with consecutive duplicates collapsed), and
 `score` — the heuristic leave quality (benefits minus penalties; see
-`ScoringWeights` on the request's optional `config.scoring`). Scores are
-comparable only within a single search.
+`ScoringWeights` on the request's optional `config.scoring`). The score
+only evaluates how reliably and simply the shot reaches the caller's target
+area; it does not infer or evaluate a subsequent shot. Scores are comparable
+only within a single search.
 
 ## Scenario evaluation request
 
