@@ -750,7 +750,7 @@ fn evaluate_slice(
         .collect())
 }
 
-fn search_limit_exceeded(error: &SimulationError) -> bool {
+pub(crate) fn search_limit_exceeded(error: &SimulationError) -> bool {
     matches!(
         error,
         SimulationError::MaxTimeExceeded | SimulationError::MaxEventsExceeded
@@ -854,7 +854,7 @@ fn forward_simulate(
 /// Classify a cushion contact into the six rails players count: the two
 /// short rails and the four long-rail halves either side of the side
 /// pockets. Physics frame: x spans the short dimension, y the long one.
-fn rail_label(position: Vec2, table: &crate::model::TableSpec) -> &'static str {
+pub(crate) fn rail_label(position: Vec2, table: &crate::model::TableSpec) -> &'static str {
     let w = table.width;
     let l = table.length;
     let distances = [
@@ -989,7 +989,11 @@ fn terminal_dwell(path: &[Vec2], polygon: &[Vec2]) -> f64 {
     dwell
 }
 
-fn potted_in_pocket(projection: &ShotProjection, ball_id: BallId, pocket_id: PocketId) -> bool {
+pub(crate) fn potted_in_pocket(
+    projection: &ShotProjection,
+    ball_id: BallId,
+    pocket_id: PocketId,
+) -> bool {
     projection.events.iter().any(|event| {
         event.event_type == SimulationEventType::BallPocket
             && event.ball_ids.contains(&ball_id)
@@ -997,7 +1001,7 @@ fn potted_in_pocket(projection: &ShotProjection, ball_id: BallId, pocket_id: Poc
     })
 }
 
-fn ball_pocketed(projection: &ShotProjection, ball_id: BallId) -> bool {
+pub(crate) fn ball_pocketed(projection: &ShotProjection, ball_id: BallId) -> bool {
     projection.events.iter().any(|event| {
         event.event_type == SimulationEventType::BallPocket && event.ball_ids.contains(&ball_id)
     })
@@ -1010,7 +1014,7 @@ fn ball_pocketed(projection: &ShotProjection, ball_id: BallId) -> bool {
 /// double-kiss, or any downstream chain all make the outcome depend on
 /// secondary contact, so exactly one ball-ball event — the potting contact
 /// itself — is permitted.
-fn sole_contact_is_cue_target(
+pub(crate) fn sole_contact_is_cue_target(
     projection: &ShotProjection,
     cue_ball_id: BallId,
     target_ball_id: BallId,

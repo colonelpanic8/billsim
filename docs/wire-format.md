@@ -61,6 +61,39 @@ only evaluates how reliably and simply the shot reaches the caller's target
 area; it does not infer or evaluate a subsequent shot. Scores are comparable
 only within a single search.
 
+## Stroke sweep
+
+`sweep_strokes_json` plays a list of strokes at one pot and reports the clean
+ones, without ranking them. Use it when the caller has its own idea of a good
+shot.
+
+```json
+{
+  "scenario": {"...": "same object as above"},
+  "target_ball_id": 1,
+  "pocket_id": "RightCenter",
+  "strokes": [
+    {"speed": 1.7, "a": 0.0, "b": 0.25},
+    {"speed": 1.7, "a": 0.0, "b": 0.25, "phi": 12.5}
+  ],
+  "options": {"speed_scales": [0.93, 1.07], "path_samples": 32}
+}
+```
+
+A stroke without `phi` is aimed at the pot. One with `phi` is played as given,
+which measures how a pot holds up to an error in the aim. The response has the
+geometry of the pot (`feasible`, `cut_angle`, `required_precision`) and, for
+each stroke that pots the ball with no scratch and no other contact:
+
+- `index`, the place of the stroke in the request, and the `strike` played;
+- `cue_final_position`, and `cue_travel` in meters after contact;
+- `cushions`, every rail the cue ball hits after contact, named as in
+  `cue_route` but with repeats kept;
+- `cue_path`, `path_samples` points from contact to rest, evenly spaced by
+  distance; and
+- `speed_checks`, where the cue ball stops at each of `speed_scales` with the
+  aim unchanged, or `null` when that stroke is not clean.
+
 ## Scenario evaluation request
 
 `evaluate_scenario_json` takes a scenario test case — a `PositionRequest`

@@ -13,6 +13,7 @@ pub mod physics;
 pub mod position;
 pub mod scenario;
 pub mod simulation;
+pub mod sweep;
 mod table;
 
 pub use aiming::{
@@ -20,8 +21,8 @@ pub use aiming::{
     geometric_pot_feasibility,
 };
 pub use ffi::{
-    AimRequest, FfiError, PositionRequest, SimulationRequest, compute_pot_aim_json,
-    evaluate_scenario_json, simulate_json, suggest_position_shot_json,
+    AimRequest, FfiError, PositionRequest, SimulationRequest, SweepRequest, compute_pot_aim_json,
+    evaluate_scenario_json, simulate_json, suggest_position_shot_json, sweep_strokes_json,
 };
 pub use position::{
     PositionError, PositionSearchConfig, PositionShotCandidate, PositionSuggestion, ScoreBreakdown,
@@ -40,3 +41,4 @@ pub use model::{
     SimulationOptions, SimulationScenario, TableSpec, TrajectoryPoint,
 };
 pub use simulation::{SimulationError, simulate};
+pub use sweep::{StrokeSweep, SweepOptions, SweepStroke, SweptStroke, sweep_strokes};

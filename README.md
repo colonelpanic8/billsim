@@ -24,6 +24,8 @@ homography and UI coordinate conversion remain consumer concerns.
   strikes that pot a target ball and leave the cue ball inside a target
   polygon, ranked by speed tolerance and dwell, restricted to contact-clean
   shots (the single cue -> target hit is the only ball-ball contact);
+- a stroke sweep (`sweep_strokes`): play a caller's list of strokes at one pot
+  and report how each clean one turns out, for callers with their own ranking;
 - a serialization-first FFI contract exported through PyO3 and UniFFI; and
 - an optional Python adapter implementing Railbird's existing `ShotSimulator`
   protocol and pot-aim result shape.
@@ -95,7 +97,7 @@ Apache-2.0. See [`NOTICE`](NOTICE) for Pooltool attribution.
 
 `wasm-bindings/` is a thin `wasm-bindgen` wrapper crate (separate because
 billsim forbids `unsafe_code`, which the `#[wasm_bindgen]` expansion
-violates). It exports the three `*_json` functions for browsers and
+violates). It exports the `*_json` functions for browsers and
 React Native web:
 
 ```sh
