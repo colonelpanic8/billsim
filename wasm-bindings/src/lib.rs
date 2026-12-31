@@ -25,6 +25,12 @@ pub fn suggest_position_shot_json(request: &str) -> Result<String, JsError> {
 }
 
 #[wasm_bindgen]
+pub fn sweep_strokes_json(request: &str) -> Result<String, JsError> {
+    billsim::sweep_strokes_json(request.to_owned())
+        .map_err(|error| JsError::new(&error.to_string()))
+}
+
+#[wasm_bindgen]
 pub fn evaluate_scenario_json(case: &str) -> Result<String, JsError> {
     billsim::evaluate_scenario_json(case.to_owned())
         .map_err(|error| JsError::new(&error.to_string()))

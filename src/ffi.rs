@@ -9,6 +9,7 @@ use crate::model::{BallId, PocketId, ShotProjection, SimulationOptions, Simulati
 use crate::position::{PositionSearchConfig, PositionSuggestion, suggest_position_shot};
 use crate::scenario::{ScenarioCase, ScenarioReport, evaluate_scenario};
 use crate::simulation::simulate;
+use crate::sweep::{StrokeSweep, SweepOptions, SweepStroke, sweep_strokes};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SimulationRequest {
@@ -33,6 +34,16 @@ pub struct PositionRequest {
     pub target_area: Vec<Vec2>,
     #[serde(default)]
     pub config: Option<PositionSearchConfig>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct SweepRequest {
+    pub scenario: SimulationScenario,
+    pub target_ball_id: BallId,
+    pub pocket_id: PocketId,
+    pub strokes: Vec<SweepStroke>,
+    #[serde(default)]
+    pub options: SweepOptions,
 }
 
 #[derive(Debug, Error)]
@@ -107,6 +118,29 @@ pub fn suggest_position_shot_json(request: String) -> Result<String, FfiError> {
         .map_err(|error| FfiError::ResponseEncoding(error.to_string()))
 }
 
+/// Report how each of a list of strokes turns out through the cross-language
+/// JSON contract.
+///
+/// # Errors
+///
+/// Returns [`FfiError`] when the request cannot be decoded, the sweep fails,
+/// or the response cannot be encoded.
+#[cfg_attr(feature = "uniffi-bindings", uniffi::export)]
+#[allow(clippy::needless_pass_by_value)] // UniFFI owns exported strings.
+pub fn sweep_strokes_json(request: String) -> Result<String, FfiError> {
+    let request: SweepRequest = serde_json::from_str(&request)
+        .map_err(|error| FfiError::InvalidRequest(error.to_string()))?;
+    let sweep: StrokeSweep = sweep_strokes(
+        &request.scenario,
+        request.target_ball_id,
+        request.pocket_id,
+        &request.strokes,
+        &request.options,
+    )
+    .map_err(|error| FfiError::Aim(error.to_string()))?;
+    serde_json::to_string(&sweep).map_err(|error| FfiError::ResponseEncoding(error.to_string()))
+}
+
 /// Grade a scenario test case through the cross-language JSON contract:
 /// run its position search and match the result against its expectations.
 ///
@@ -132,6 +166,7 @@ mod python {
 
     use super::{
         compute_pot_aim_json, evaluate_scenario_json, simulate_json, suggest_position_shot_json,
+        sweep_strokes_json,
     };
 
     #[pyfunction(name = "simulate_json")]
@@ -143,6 +178,11 @@ mod python {
     fn py_suggest_position_shot_json(request: String) -> PyResult<String> {
         suggest_position_shot_json(request)
             .map_err(|error| PyValueError::new_err(error.to_string()))
+    }
+
+    #[pyfunction(name = "sweep_strokes_json")]
+    fn py_sweep_strokes_json(request: String) -> PyResult<String> {
+        sweep_strokes_json(request).map_err(|error| PyValueError::new_err(error.to_string()))
     }
 
     #[pyfunction(name = "compute_pot_aim_json")]
@@ -160,6 +200,7 @@ mod python {
         module.add_function(wrap_pyfunction!(py_simulate_json, module)?)?;
         module.add_function(wrap_pyfunction!(py_compute_pot_aim_json, module)?)?;
         module.add_function(wrap_pyfunction!(py_suggest_position_shot_json, module)?)?;
+        module.add_function(wrap_pyfunction!(py_sweep_strokes_json, module)?)?;
         module.add_function(wrap_pyfunction!(py_evaluate_scenario_json, module)?)?;
         Ok(())
     }
